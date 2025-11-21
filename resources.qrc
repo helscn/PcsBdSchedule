@@ -1,0 +1,7 @@
+<RCC>
+  <qresource>
+    <file>res/Instructions.png</file>
+    <file>icon.ico</file>
+    <file>res/Avatar.png</file>
+  </qresource>
+</RCC>
