@@ -80,6 +80,7 @@ class PcsBdSchedule(object):
                 "prgPath":"/mnt/net1/BZ Program/PCS{PN}_{SIDE}{BCODE}.B{CODE}0",
                 "FaPath":"/mnt/net1/P2D_PCS_BD/P2D_FDFirst/{FULLPN}_{BATCHNO}/{SIDE}{BCODE}_B{CODE}0",
                 "GroupPath":"/mnt/net1/P2D_PCS_BD/P2D_FDGroup/{FULLPN}_{BATCHNO}/{SIDE}{BCODE}_B{CODE}0",
+                "FolderTip":"{SIDE}{BCODE}_B{CODE}0",
                 "localPrgPath":"\\\\172.29.19.200\\BZ Program\\PCS{PN}_{SIDE}{BCODE}.B{CODE}0",
                 "localFaPath":"\\\\172.29.19.200\\P2D_PCS_BD\\P2D_FDFirst\\{FULLPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
                 "localGroupPath":"\\\\172.29.19.200\\P2D_PCS_BD\\P2D_FDGroup\\{FULLPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0"
@@ -87,6 +88,7 @@ class PcsBdSchedule(object):
             "HansDirectory":{
                 "FaPath":"H:\\HansFirst\\{FULLPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
                 "GroupPath":"H:\\HansGroup\\{FULLPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
+                "FolderTip":"{SIDE}{BCODE}_B{CODE}0",
                 "localFaPath":"\\\\172.29.19.200\\P2D_PCS_BD\\HansFirst\\{FULLPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
                 "localGroupPath":"\\\\172.29.19.200\\P2D_PCS_BD\\HansGroup\\{FULLPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0"
             }
@@ -159,6 +161,7 @@ class PcsBdSchedule(object):
                         "ProgramPath":self.config['SchmollDirectory']['prgPath'].format(**locals()),
                         "FaDataPath":self.config['SchmollDirectory']['FaPath'].format(**locals()),
                         "GroupDataPath":self.config['SchmollDirectory']['GroupPath'].format(**locals()),
+                        "FolderTip":self.config['SchmollDirectory']['FolderTip'].format(**locals()),
                         "localPrgPath":self.config['SchmollDirectory']['localPrgPath'].format(**locals()),
                         "localFaPath":self.config['SchmollDirectory']['localFaPath'].format(**locals()),
                         "localGroupPath":self.config['SchmollDirectory']['localGroupPath'].format(**locals())
@@ -174,6 +177,7 @@ class PcsBdSchedule(object):
                         "ProgramPath":"",
                         "FaDataPath":self.config['HansDirectory']['FaPath'].format(**locals()),
                         "GroupDataPath":self.config['HansDirectory']['GroupPath'].format(**locals()),
+                        "FolderTip":self.config['SchmollDirectory']['FolderTip'].format(**locals()),
                         "localFaPath":self.config['HansDirectory']['localFaPath'].format(**locals()),
                         "localGroupPath":self.config['HansDirectory']['localGroupPath'].format(**locals())
                     }
@@ -202,6 +206,7 @@ class PcsBdSchedule(object):
                         "ProgramPath":self.config['SchmollDirectory']['prgPath'].format(**locals()),
                         "FaDataPath":self.config['SchmollDirectory']['FaPath'].format(**locals()),
                         "GroupDataPath":self.config['SchmollDirectory']['GroupPath'].format(**locals()),
+                        "FolderTip":self.config['SchmollDirectory']['FolderTip'].format(**locals()),
                         "localPrgPath":self.config['SchmollDirectory']['localPrgPath'].format(**locals()),
                         "localFaPath":self.config['SchmollDirectory']['localFaPath'].format(**locals()),
                         "localGroupPath":self.config['SchmollDirectory']['localGroupPath'].format(**locals())
@@ -217,6 +222,7 @@ class PcsBdSchedule(object):
                         "ProgramPath":"",
                         "FaDataPath":self.config['HansDirectory']['FaPath'].format(**locals()),
                         "GroupDataPath":self.config['HansDirectory']['GroupPath'].format(**locals()),
+                        "FolderTip":self.config['SchmollDirectory']['FolderTip'].format(**locals()),
                         "localFaPath":self.config['HansDirectory']['localFaPath'].format(**locals()),
                         "localGroupPath":self.config['HansDirectory']['localGroupPath'].format(**locals())
                     }
@@ -254,7 +260,7 @@ class PcsBdSchedule(object):
                 c.setFont("SimSun", 10)
                 offset += 20
                 c.drawString(100, height - offset, "□ 背钻程序:{}".format(CS['Program']))
-                c.drawString(350, height - offset, "□ {}背钻补偿文件路径：".format(schedule_type))
+                c.drawString(350, height - offset, "□ {}补偿文件路径 {}：".format(schedule_type,CS['FolderTip']))
                 offset += 80
                 ProgramPath=create_qrcode(CS['ProgramPath'])
                 renderPDF.draw(ProgramPath, c, 110, height - offset)
@@ -275,7 +281,7 @@ class PcsBdSchedule(object):
                 c.drawString(100, height - offset, "CS面{}：".format(self.process))
                 c.setFont("SimSun", 10)
                 offset += 20
-                c.drawString(100, height - offset, "□ 背钻补偿程序路径:")
+                c.drawString(100, height - offset, "□ {}程序路径 {}:".format(schedule_type,CS['FolderTip']))
                 offset += 80
                 if schedule_type=="首板":
                     FaDataPath=create_qrcode(CS['FaDataPath'])
@@ -296,7 +302,7 @@ class PcsBdSchedule(object):
                 c.setFont("SimSun", 10)
                 offset += 20
                 c.drawString(100, height - offset, "□ 背钻程序:{}".format(SS['Program']))
-                c.drawString(350, height - offset, "□ {}背钻补偿文件路径：".format(schedule_type))
+                c.drawString(350, height - offset, "□ {}补偿文件路径 {}：".format(schedule_type,SS['FolderTip']))
                 offset += 80
                 ProgramPath=create_qrcode(SS['ProgramPath'])
                 renderPDF.draw(ProgramPath, c, 110, height - offset)
@@ -317,7 +323,7 @@ class PcsBdSchedule(object):
                 c.drawString(100, height - offset, "SS面{}：".format(self.process))
                 c.setFont("SimSun", 10)
                 offset += 20
-                c.drawString(100, height - offset, "□ 背钻补偿程序路径:")
+                c.drawString(100, height - offset, "□ {}程序路径 {}:".format(schedule_type,SS['FolderTip']))
                 offset += 80
                 if schedule_type=="首板":
                     FaDataPath=create_qrcode(SS['FaDataPath'])
