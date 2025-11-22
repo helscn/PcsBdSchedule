@@ -71,26 +71,26 @@ def load_config(config_path:str, default_config:dict):
 
 
 class PcsBdSchedule(object):
-    def __init__(self, operator:str, pdctno:str, batchno:str, process:str="背钻", machine="施莫"):
+    def __init__(self, operator:str, pdctno:str, batchno:str, process:str="背钻", machine="施莫",mpdctno=''):
         default_config={
             "API":"http://ws-dg.sye.com.cn:8111/Api/D2_DR_TestThick/GetBzPara",
             "SECRET_KEY": "Xmdn1DfLpOP69qvmMWHNQ",
             "SchmollDirectory":{
-                "program":"PCS{PN}_{SIDE}{BCODE}.B{CODE}0",
-                "prgPath":"/mnt/net1/BZ Program/PCS{PN}_{SIDE}{BCODE}.B{CODE}0",
-                "FaPath":"/mnt/net1/P2D_PCS_BD/P2D_FDFirst/{FULLPN}_{BATCHNO}/{SIDE}{BCODE}_B{CODE}0",
-                "GroupPath":"/mnt/net1/P2D_PCS_BD/P2D_FDGroup/{FULLPN}_{BATCHNO}/{SIDE}{BCODE}_B{CODE}0",
+                "program":"PCS{BDPN}_{SIDE}{BCODE}.B{CODE}0",
+                "prgPath":"/mnt/net1/BZ Program/PCS{BDPN}_{SIDE}{BCODE}.B{CODE}0",
+                "FaPath":"/mnt/net1/P2D_PCS_BD/P2D_FDFirst/{MPN}_{BATCHNO}/{SIDE}{BCODE}_B{CODE}0",
+                "GroupPath":"/mnt/net1/P2D_PCS_BD/P2D_FDGroup/{MPN}_{BATCHNO}/{SIDE}{BCODE}_B{CODE}0",
                 "FolderTip":"{SIDE}{BCODE}_B{CODE}0",
-                "localPrgPath":"\\\\172.29.19.200\\BZ Program\\PCS{PN}_{SIDE}{BCODE}.B{CODE}0",
-                "localFaPath":"\\\\172.29.19.200\\P2D_PCS_BD\\P2D_FDFirst\\{FULLPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
-                "localGroupPath":"\\\\172.29.19.200\\P2D_PCS_BD\\P2D_FDGroup\\{FULLPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0"
+                "localPrgPath":"\\\\172.29.19.200\\BZ Program\\PCS{BDPN}_{SIDE}{BCODE}.B{CODE}0",
+                "localFaPath":"\\\\172.29.19.200\\P2D_PCS_BD\\P2D_FDFirst\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
+                "localGroupPath":"\\\\172.29.19.200\\P2D_PCS_BD\\P2D_FDGroup\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0"
             },
             "HansDirectory":{
-                "FaPath":"H:\\HansFirst\\{FULLPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
-                "GroupPath":"H:\\HansGroup\\{FULLPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
+                "FaPath":"H:\\HansFirst\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
+                "GroupPath":"H:\\HansGroup\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
                 "FolderTip":"{SIDE}{BCODE}_B{CODE}0",
-                "localFaPath":"\\\\172.29.19.200\\P2D_PCS_BD\\HansFirst\\{FULLPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
-                "localGroupPath":"\\\\172.29.19.200\\P2D_PCS_BD\\HansGroup\\{FULLPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0"
+                "localFaPath":"\\\\172.29.19.200\\P2D_PCS_BD\\HansFirst\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
+                "localGroupPath":"\\\\172.29.19.200\\P2D_PCS_BD\\HansGroup\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0"
             }
         }
         config_path = "config.json"
@@ -98,6 +98,10 @@ class PcsBdSchedule(object):
 
         self.operator = operator.strip()
         self.pdctno = pdctno.strip()
+        if mpdctno:       # 测数时使用的型号名
+            self.meas_pdctno = mpdctno
+        else:
+            self.meas_pdctno = self.pdctno
         self.batchno = batchno.strip()
         self.process = process
         if not re.fullmatch(r"[A-Z]\d{8}[A-Z]\d",self.pdctno):
@@ -122,12 +126,9 @@ class PcsBdSchedule(object):
             "Pdctno": pdctno,
             "TechName": process
         }
-        try:
-            data=requests.post(url=self.config['API'],data=payload).json()
-        except Exception as e:
-            return '',''
+        data=requests.post(url=self.config['API'],data=payload).json()
         if 'ExceptionMessage' in data:
-            return '',''
+            raise ValueError(data['ExceptionMessage'])
         if 'Path_Zdzl_C' in data and data['Path_Zdzl_C']:
             cs_program = os.path.basename(data['Path_Zdzl_C'])
         else:
@@ -141,21 +142,23 @@ class PcsBdSchedule(object):
     @property
     def CS(self):
         cs_program,ss_program = self.get_bz_prg(self.pdctno,self.batchno,self.process)
-        FULLPN=self.pdctno
+        FULLPN=self.pdctno    # 完整型号名
+        MPN=self.meas_pdctno  # 测数时完整型号名
         BATCHNO=self.batchno
         CS={}
         if cs_program:
-            regPrg=re.compile(r"^(\d{5,6}[A-Z]\d)([CS])\d{4}\-\d\.B([0-3])0$")
+            regPrg=re.compile(r"^(\d{5,6}[A-Z]\d)([CS])\d{4}\-\d\.B(\d)0$")
             m=regPrg.match(cs_program)
             if m:
-                PN,SIDE,CODE=m.groups()
+                BDPN,SIDE,CODE=m.groups()
                 BCODE="" if CODE=="0" else CODE
                 if self.machine=="施莫":
                     CS={
-                        "PN":PN,
+                        "BDPN":BDPN,
                         "Side":SIDE,
                         "Code":CODE,
-                        "FullPn":FULLPN,
+                        "FullPN":FULLPN,
+                        "MeasPN":MPN,
                         "BatchNo":BATCHNO,
                         "Program":self.config['SchmollDirectory']['program'].format(**locals()),
                         "ProgramPath":self.config['SchmollDirectory']['prgPath'].format(**locals()),
@@ -168,10 +171,11 @@ class PcsBdSchedule(object):
                     }
                 elif self.machine=="大族":
                     CS={
-                        "PN":PN,
+                        "BDPN":BDPN,
                         "Side":SIDE,
                         "Code":CODE,
                         "FullPn":FULLPN,
+                        "MeasPN":MPN,
                         "BatchNo":BATCHNO,
                         "Program":"",
                         "ProgramPath":"",
@@ -186,21 +190,23 @@ class PcsBdSchedule(object):
     @property
     def SS(self):
         cs_program,ss_program = self.get_bz_prg(self.pdctno,self.batchno,self.process)
-        FULLPN=self.pdctno
+        FULLPN=self.pdctno    # 完整型号名
+        MPN=self.meas_pdctno  # 测数时完整型号名
         BATCHNO=self.batchno
         SS={}
         if ss_program:
-            regPrg=re.compile(r"^(\d{5,6}[A-Z]\d)([CS])\d{4}\-\d\.B([0-3])0$")
+            regPrg=re.compile(r"^(\d{5,6}[A-Z]\d)([CS])\d{4}\-\d\.B(\d)0$")
             m=regPrg.match(ss_program)
             if m:
-                PN,SIDE,CODE=m.groups()
+                BDPN,SIDE,CODE=m.groups()
                 BCODE="" if CODE=="0" else CODE
                 if self.machine=="施莫":
                     SS={
-                        "PN":PN,
+                        "BDPN":BDPN,
                         "Side":SIDE,
                         "Code":CODE,
                         "FullPn":FULLPN,
+                        "MeasPN":MPN,
                         "BatchNo":BATCHNO,
                         "Program":self.config['SchmollDirectory']['program'].format(**locals()),
                         "ProgramPath":self.config['SchmollDirectory']['prgPath'].format(**locals()),
@@ -213,10 +219,11 @@ class PcsBdSchedule(object):
                     }
                 elif self.machine=="大族":
                     SS={
-                        "PN":PN,
+                        "BDPN":BDPN,
                         "Side":SIDE,
                         "Code":CODE,
                         "FullPn":FULLPN,
+                        "MeasPN":MPN,
                         "BatchNo":BATCHNO,
                         "Program":"",
                         "ProgramPath":"",

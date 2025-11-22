@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 from PySide6.QtCore import Signal,Qt
-from PySide6.QtWidgets import QApplication,QMainWindow, QDialog, QDialogButtonBox,QMessageBox
+from PySide6.QtWidgets import QApplication, QMainWindow, QDialog, QMessageBox
 
 from ui.LoginDialog_ui import Ui_LoginDialog
 from ui.MainWindow_ui import Ui_MainWindow
@@ -75,7 +75,8 @@ class MainWindow(QMainWindow):
         super().__init__(parent)
         default_config={
             "API":"http://ws-dg.sye.com.cn:8111/Api/D2_DR_TestThick/GetBzPara",
-            "SECRET_KEY": "Xmdn1DfLpOP69qvmMWHNQ"
+            "SECRET_KEY": "Xmdn1DfLpOP69qvmMWHNQ",
+            "localDataCheckDir": "E:\\P2D_PCS_BD\\P2D_FDFirst"
         }
         config_file = 'config.json'
         self.config = load_config(config_file, default_config)
@@ -91,6 +92,8 @@ class MainWindow(QMainWindow):
         self.ui.btnLogout.clicked.connect(self.login)
         self.ui.btnPrint.clicked.connect(self.print)
 
+        self.ui.editPdctno.setInputMask(">A99999999A9")
+        self.ui.editBatchno.setInputMask("999999999999")
         self.ui.editPdctno.editingFinished.connect(self.edit_pdctno)
         self.ui.editBatchno.editingFinished.connect(self.edit_batchno)
 
@@ -147,7 +150,7 @@ class MainWindow(QMainWindow):
             self.ui.editPdctno.clear()
             self.ui.editPdctno.setFocus()
             return False
-        if not re.fullmatch(r"00\d{10}",self.ui.editBatchno.text()):
+        if not re.fullmatch(r"\d{12}",self.ui.editBatchno.text()):
             QMessageBox.critical(self, "错误", "请输入正确的12位工单号！")
             self.ui.editBatchno.clear()
             self.ui.editBatchno.setFocus()
@@ -155,35 +158,61 @@ class MainWindow(QMainWindow):
         return True
 
     def check_all(self):
-        self.ui.lblMessage.setText("")
-        if not self.check_input(): return False
-        if not self.ui.boxProcess.currentText():
-            self.ui.lblMessage.setText("该型号没有找到背钻流程！")
-            return False
-        if not self.ui.boxMachine.currentText(): return False
-        if not self.ui.boxType.currentText(): 
-            self.ui.lblMessage.setText("没有找到该型号对应的补偿文件！")
-            return False
-        messages=[]
-        process,wip=self.get_bz_process()
-        if not process:
-            self.ui.lblMessage.setText("没有找到当前型号的背钻流程！")
-            return False
-        cs_program,ss_program=self.get_bz_prg(self.ui.editPdctno.text(),self.ui.editBatchno.text(),process)
-        if cs_program=='' and ss_program=='':
-            self.ui.lblMessage.setText("没有找到当前流程的背钻程序！")
-            return False
-        if wip==0:
-            messages.append("当前背钻流程无板！")
-        if self.ui.boxType.count()>1 and self.ui.boxType.currentIndex()<self.ui.boxType.count()-1:
-            messages.append("已输出批量板补偿文件，请确认是否重做首板！")
-        if messages:
-            self.ui.lblMessage.setText("\n".join(messages))
-        return True
+        try:
+            self.ui.lblMessage.setText("")
+            if not self.check_input(): return False
+            if not self.ui.boxProcess.currentText():
+                self.ui.lblMessage.setText("该型号没有找到背钻流程！")
+                return False
+            if not self.ui.boxMachine.currentText(): return False
+            if not self.ui.boxType.currentText(): 
+                self.ui.lblMessage.setText("没有找到该型号对应的补偿文件！")
+                return False
+            messages=[]
+            process,wip=self.get_bz_process()
+            if not process:
+                self.ui.lblMessage.setText("没有找到当前型号的背钻流程！")
+                return False
+            cs_program,ss_program=self.get_bz_prg(self.ui.editPdctno.text(),self.ui.editBatchno.text(),process)
+            if cs_program=='' and ss_program=='':
+                self.ui.lblMessage.setText("没有找到当前流程的背钻程序！")
+                return False
+            if wip==0:
+                messages.append("当前背钻流程无板！")
+            if self.ui.boxType.count()>1 and self.ui.boxType.currentIndex()<self.ui.boxType.count()-1:
+                messages.append("已输出批量板补偿文件，请确认是否重做首板！")
+            if messages:
+                self.ui.lblMessage.setText("\n".join(messages))
+            return True
+        except Exception as e:
+            QMessageBox.critical(self, "错误", str(e))
 
+    def get_pcs_schedule(self,operator:str,pdctno:str,batchno:str,process:str,machine:str):
+        # 获取PCS背钻生产确认单
+        meas_pdctno=self.get_meas_pn(pdctno,batchno,process)    # 获取量测板厚时的型号
+        return PcsBdSchedule(operator,pdctno,batchno,process,machine,meas_pdctno)
 
-    @lru_cache(maxsize=128)
+    def get_meas_pn(self,pdctno:str,batchno:str,process:str):
+        # 获取量测板厚时的PN型号
+        regPN=re.compile(r"^([A-Z]\d{8}[A-Z]\d)_(\d{12})$")
+        cs_program,ss_program=self.get_bz_prg(pdctno,batchno,process)
+        pn=pdctno[:9]
+        with os.scandir(self.config['localDataCheckDir']) as entries:
+            for entry in entries:
+                name = entry.name.upper()
+                if name.startswith(pn) and name.endswith(batchno) and entry.is_dir():
+                    m=regPN.match(name)
+                    if m:
+                        meas_pdctno,meas_batchno=m.groups()
+                        meas_cs_program,meas_ss_program=self.get_bz_prg(meas_pdctno,meas_batchno,process)
+                        if meas_cs_program==cs_program and meas_ss_program==ss_program and batchno==meas_batchno:
+                            # 当背钻程序名相同时，才返回量测板厚时的型号
+                            return meas_pdctno
+        return ''
+                        
+    @lru_cache(maxsize=256)
     def get_bz_prg(self,pdctno:str,batchno:str,process:str):
+        # 从MES 获取背钻程序名称
         payload={
             "SecretKey": self.config['SECRET_KEY'],
             "MacNum": "1#",
@@ -193,7 +222,7 @@ class MainWindow(QMainWindow):
         }
         data=requests.post(url=self.config['API'],data=payload).json()
         if 'ExceptionMessage' in data:
-            return '',''
+            raise ValueError(data['ExceptionMessage'])
         if 'Path_Zdzl_C' in data and data['Path_Zdzl_C']:
             cs_program = os.path.basename(data['Path_Zdzl_C'])
         else:
@@ -203,7 +232,9 @@ class MainWindow(QMainWindow):
         else:
             ss_program = ""
         return cs_program,ss_program
+
     def get_bz_process(self):
+        # 获取UI界面选择的背钻流程及WIP数量
         process=self.ui.boxProcess.currentText()
         pattern=r"(背钻[1-3]?)\s+\((\d+)P\)"
         match=re.match(pattern,process)
@@ -214,55 +245,57 @@ class MainWindow(QMainWindow):
             return "",0
 
     def edit_batchno(self):
-        if not self.check_input(): return
-        pdctno=self.ui.editPdctno.text()
-        url = 'http://syeeip.sye.com.cn:8181/bpm/r?wf_num=R_IT012_B002&wf_gridnum=V_IT012_E002&wf_action=edit&wf_docunid=862df6f509e92045580b94a05d0f65c1d8a9'
-        data = {
-            'rdm' : str(random()),
-            'syxh': pdctno,
-            'company': '东莞'
-        }
-        res = self.post(url=url,data=data)
-        if not res: return
-        self.ui.boxProcess.clear()
-        select_process = ""
-        for process in res.json()['rows']:
-            if re.fullmatch(r'背钻\d?',process['techname']):
-                text="{} ({}P)".format(process['techname'],int(process['wip'] or 0))
-                self.ui.boxProcess.addItem(text)
-                if int(process['wip'] or 0)>0 and select_process=="":
-                    select_process = text
-        if select_process:
-            self.ui.boxProcess.setCurrentText(select_process)
-            self.select_process()
-        self.check_all()
+        try:
+            if not self.check_input(): return
+            pdctno=self.ui.editPdctno.text()
+            url = 'http://syeeip.sye.com.cn:8181/bpm/r?wf_num=R_IT012_B002&wf_gridnum=V_IT012_E002&wf_action=edit&wf_docunid=862df6f509e92045580b94a05d0f65c1d8a9'
+            data = {
+                'rdm' : str(random()),
+                'syxh': pdctno,
+                'company': '东莞'
+            }
+            res = self.post(url=url,data=data)
+            if not res: return
+            self.ui.boxProcess.clear()
+            select_process = ""
+            for process in res.json()['rows']:
+                if re.fullmatch(r'背钻\d?',process['techname']):
+                    text="{} ({}P)".format(process['techname'],int(process['wip'] or 0))
+                    self.ui.boxProcess.addItem(text)
+                    if int(process['wip'] or 0)>0 and select_process=="":
+                        select_process = text
+            if select_process:
+                self.ui.boxProcess.setCurrentText(select_process)
+                self.select_process()
+            self.check_all()
+        except Exception as e:
+            QMessageBox.critical(self, "错误", str(e))
 
     def select_process(self):
-        self.ui.boxType.clear()
-        self.ui.lblMessage.setText("")
-        if not self.check_input(): return
-        operator=self.username
-        pdctno=self.ui.editPdctno.text()
-        batchno=self.ui.editBatchno.text()
-        process,wip=self.get_bz_process()
-        machine=self.ui.boxMachine.currentText()
-        if process and machine:
+        try:
+            self.ui.boxType.clear()
+            self.ui.lblMessage.setText("")
+            if not self.check_input(): return
+            operator=self.username
+            pdctno=self.ui.editPdctno.text()
+            batchno=self.ui.editBatchno.text()
             process,wip=self.get_bz_process()
-            sch=PcsBdSchedule(operator,pdctno,batchno,process,machine)
-            
-            CS=sch.CS
-            SS=sch.SS
-            if (CS and os.path.isdir(CS["localFaPath"])) or (SS and os.path.isdir(SS["localFaPath"])):
-            # if (CS and CS["localFaPath"]) or (SS and SS["localFaPath"]):
-                self.ui.boxType.addItem("首板")
-            if (CS and os.path.isdir(CS["localGroupPath"])) or (SS and os.path.isdir(SS["localGroupPath"])):
-            # if (CS and CS["localGroupPath"]) or (SS and SS["localGroupPath"]):
-                self.ui.boxType.addItem("批量")
-            if self.ui.boxType.count()>0:
-                self.ui.boxType.setCurrentIndex(self.ui.boxType.count()-1)
-            
+            machine=self.ui.boxMachine.currentText()
+            if process and machine:
+                process,wip=self.get_bz_process()
+                sch=self.get_pcs_schedule(operator,pdctno,batchno,process,machine)
+                
+                CS=sch.CS
+                SS=sch.SS
+                if (CS and os.path.isdir(CS["localFaPath"])) or (SS and os.path.isdir(SS["localFaPath"])):
+                    self.ui.boxType.addItem("首板")
+                if (CS and os.path.isdir(CS["localGroupPath"])) or (SS and os.path.isdir(SS["localGroupPath"])):
+                    self.ui.boxType.addItem("批量")
+                if self.ui.boxType.count()>0:
+                    self.ui.boxType.setCurrentIndex(self.ui.boxType.count()-1)
+        except Exception as e:
+            QMessageBox.critical(self, "错误", str(e))
 
-        
     def select_machine(self):
         self.select_process()
         self.check_all()
@@ -280,7 +313,7 @@ class MainWindow(QMainWindow):
             batchno=self.ui.editBatchno.text()
             process,wip=self.get_bz_process()
             machine=self.ui.boxMachine.currentText()
-            sch=PcsBdSchedule(operator,pdctno,batchno,process,machine)
+            sch=self.get_pcs_schedule(operator,pdctno,batchno,process,machine)
             if sch.CS or sch.SS:
                 self.save(sch,self.ui.boxType.currentText())
             else:
