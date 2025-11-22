@@ -76,7 +76,7 @@ class MainWindow(QMainWindow):
         default_config={
             "API":"http://ws-dg.sye.com.cn:8111/Api/D2_DR_TestThick/GetBzPara",
             "SECRET_KEY": "Xmdn1DfLpOP69qvmMWHNQ",
-            "localDataCheckDir": "E:\\P2D_PCS_BD\\P2D_FDFirst"
+            "localDataCheckDir": "\\\\172.29.19.200\\P2D_PCS_BD\\P2D_FDFirst"
         }
         config_file = 'config.json'
         self.config = load_config(config_file, default_config)
