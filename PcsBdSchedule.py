@@ -76,7 +76,8 @@ class MainWindow(QMainWindow):
         default_config={
             "API":"http://ws-dg.sye.com.cn:8111/Api/D2_DR_TestThick/GetBzPara",
             "SECRET_KEY": "Xmdn1DfLpOP69qvmMWHNQ",
-            "localDataCheckDir": "\\\\172.29.19.200\\P2D_PCS_BD\\P2D_FDFirst"
+            "localFaCheckDir": "\\\\172.29.19.200\\P2D_PCS_BD\\P2D_FDFirst",
+            "localGroupCheckDir": "\\\\172.29.19.200\\P2D_PCS_BD\\P2D_FDGroup"
         }
         config_file = 'config.json'
         self.config = load_config(config_file, default_config)
@@ -197,7 +198,19 @@ class MainWindow(QMainWindow):
         regPN=re.compile(r"^([A-Z]\d{8}[A-Z]\d)_(\d{12})$")
         cs_program,ss_program=self.get_bz_prg(pdctno,batchno,process)
         pn=pdctno[:9]
-        with os.scandir(self.config['localDataCheckDir']) as entries:
+        with os.scandir(self.config['localFaCheckDir']) as entries:
+            for entry in entries:
+                name = entry.name.upper()
+                if name.startswith(pn) and name.endswith(batchno) and entry.is_dir():
+                    m=regPN.match(name)
+                    if m:
+                        meas_pdctno,meas_batchno=m.groups()
+                        meas_cs_program,meas_ss_program=self.get_bz_prg(meas_pdctno,meas_batchno,process)
+                        if meas_cs_program==cs_program and meas_ss_program==ss_program and batchno==meas_batchno:
+                            # 当背钻程序名相同时，才返回量测板厚时的型号
+                            return meas_pdctno
+
+        with os.scandir(self.config['localGroupCheckDir']) as entries:
             for entry in entries:
                 name = entry.name.upper()
                 if name.startswith(pn) and name.endswith(batchno) and entry.is_dir():
