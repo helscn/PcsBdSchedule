@@ -12,6 +12,7 @@ import json
 import requests
 from datetime import datetime
 from functools import lru_cache
+from typing import Dict, Any
 
 # 设置中文字体
 def setup_chinese_font():
@@ -38,13 +39,15 @@ def create_qrcode(data,size:float=24.0):
     drawing.add(qr_code)
     return drawing
 
-
-import json
-import os
-from typing import Dict, Any
-def load_config(config_path:str, default_config:dict):
+def load_config(config_path:str, default_config:dict, save_default:bool=False):
     # 从配置文件中读取配置
     if not os.path.exists(config_path):
+        if save_default:
+            try:
+                with open(config_path, 'w', encoding='utf-8') as f:
+                    json.dump(default_config, f, ensure_ascii=False, indent=4)
+            except Exception as e:
+                print(f"错误: 保存默认配置文件 {config_path} 时发生错误: {e}")
         return default_config
     def deep_merge(default_config: Dict[str, Any], user_config: Dict[str, Any]) -> Dict[str, Any]:
         result = default_config.copy()
@@ -74,27 +77,29 @@ class PcsBdSchedule(object):
     def __init__(self, operator:str, pdctno:str, batchno:str, process:str="背钻", machine="施莫",mpdctno=''):
         default_config={
             "API":"http://ws-dg.sye.com.cn:8111/Api/D2_DR_TestThick/GetBzPara",
-            "SECRET_KEY": "Xmdn1DfLpOP69qvmMWHNQ",
+            "SECRET_KEY": "API Secret Key",
+            "localFaCheckDir": "\\\\172.21.244.15\\p2dpcs\\SM_First",
+            "localGroupCheckDir": "\\\\172.21.244.15\\p2dpcs\\SM_Group",
             "SchmollDirectory":{
-                "program":"PCS{BDPN}_{SIDE}{BCODE}.B{CODE}0",
-                "prgPath":"/mnt/net1/BZ Program/PCS{BDPN}_{SIDE}{BCODE}.B{CODE}0",
-                "FaPath":"/mnt/net1/P2D_PCS_BD/P2D_FDFirst/{MPN}_{BATCHNO}/{SIDE}{BCODE}_B{CODE}0",
-                "GroupPath":"/mnt/net1/P2D_PCS_BD/P2D_FDGroup/{MPN}_{BATCHNO}/{SIDE}{BCODE}_B{CODE}0",
+                "program":"PCS{BDPN}{LAYER}_{SIDE}{BCODE}.B{CODE}0",
+                "prgPath":"/mnt/net1/BZ Program/PCS{BDPN}{LAYER}_{SIDE}{BCODE}.B{CODE}0",
+                "FaPath":"/mnt/net3/SM_First/{MPN}_{BATCHNO}/{SIDE}{BCODE}_B{CODE}0",
+                "GroupPath":"/mnt/net3/SM_Group/{MPN}_{BATCHNO}/{SIDE}{BCODE}_B{CODE}0",
                 "FolderTip":"{SIDE}{BCODE}_B{CODE}0",
-                "localPrgPath":"\\\\172.29.19.200\\BZ Program\\PCS{BDPN}_{SIDE}{BCODE}.B{CODE}0",
-                "localFaPath":"\\\\172.29.19.200\\P2D_PCS_BD\\P2D_FDFirst\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
-                "localGroupPath":"\\\\172.29.19.200\\P2D_PCS_BD\\P2D_FDGroup\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0"
+                "localPrgPath":"\\\\172.29.19.200\\BZ Program\\PCS{BDPN}{LAYER}_{SIDE}{BCODE}.B{CODE}0",
+                "localFaPath":"\\\\172.21.244.15\\p2dpcs\\SM_First\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
+                "localGroupPath":"\\\\172.21.244.15\\p2dpcs\\SM_Group\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0"
             },
             "HansDirectory":{
-                "FaPath":"H:\\HansFirst\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
-                "GroupPath":"H:\\HansGroup\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
+                "FaPath":"H:\\Hans_First\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
+                "GroupPath":"H:\\Hans_Group\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
                 "FolderTip":"{SIDE}{BCODE}_B{CODE}0",
-                "localFaPath":"\\\\172.29.19.200\\P2D_PCS_BD\\HansFirst\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
-                "localGroupPath":"\\\\172.29.19.200\\P2D_PCS_BD\\HansGroup\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0"
+                "localFaPath":"\\\\172.21.244.15\\p2dpcs\\Hans_First\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0",
+                "localGroupPath":"\\\\172.21.244.15\\p2dpcs\\Hans_Group\\{MPN}_{BATCHNO}\\{SIDE}{BCODE}_B{CODE}0"
             }
         }
         config_path = "config.json"
-        self.config = load_config(config_path, default_config)
+        self.config = load_config(config_path, default_config, save_default=True)
 
         self.operator = operator.strip()
         self.pdctno = pdctno.strip()
@@ -104,7 +109,8 @@ class PcsBdSchedule(object):
             self.meas_pdctno = self.pdctno
         self.batchno = batchno.strip()
         self.process = process
-        if not re.fullmatch(r"[A-Z]\d{8}[A-Z]\d",self.pdctno):
+        self.pdctno_pattern = r"^[A-Z]\d{8}[A-Z]\d(\-\d\-\d{4})?$"
+        if not re.fullmatch(self.pdctno_pattern,self.pdctno):
             raise ValueError("无效的型号名!")
         if not re.fullmatch(r"\d{12}",self.batchno):
             raise ValueError("无效的工单批号!")
@@ -146,6 +152,16 @@ class PcsBdSchedule(object):
         MPN=self.meas_pdctno  # 测数时完整型号名
         BATCHNO=self.batchno
         CS={}
+        regPN=re.compile(r"^([A-Z]\d{8}[A-Z]\d)(\-\d\-\d{4})?$",re.IGNORECASE)
+        m=regPN.match(FULLPN)
+        if m:
+            LAYER=m.group(2)
+            if LAYER:
+                LAYER=LAYER[2:]
+            else:
+                LAYER=""
+        else:
+           raise ValueError("无效的型号名!")
         if cs_program:
             regPrg=re.compile(r"^(\d{5,6}[A-Z]\d)([CS])\d{4}\-\d\.B(\d)0$")
             m=regPrg.match(cs_program)
@@ -194,6 +210,16 @@ class PcsBdSchedule(object):
         MPN=self.meas_pdctno  # 测数时完整型号名
         BATCHNO=self.batchno
         SS={}
+        regPN=re.compile(r"^([A-Z]\d{8}[A-Z]\d)(\-\d\-\d{4})?$",re.IGNORECASE)
+        m=regPN.match(FULLPN)
+        if m:
+            LAYER=m.group(2)
+            if LAYER:
+                LAYER=LAYER[2:]
+            else:
+                LAYER=""
+        else:
+            raise ValueError("无效的型号名!")
         if ss_program:
             regPrg=re.compile(r"^(\d{5,6}[A-Z]\d)([CS])\d{4}\-\d\.B(\d)0$")
             m=regPrg.match(ss_program)

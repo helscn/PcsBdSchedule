@@ -1,7 +1,8 @@
 #!/usr/local/bin/python3
 # -*- coding: utf-8 -*-
 
-from PySide6.QtCore import Signal,Qt
+from PySide6.QtCore import Signal,Qt, QRegularExpression
+from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtWidgets import QApplication, QMainWindow, QDialog, QMessageBox
 
 from ui.LoginDialog_ui import Ui_LoginDialog
@@ -75,9 +76,9 @@ class MainWindow(QMainWindow):
         super().__init__(parent)
         default_config={
             "API":"http://ws-dg.sye.com.cn:8111/Api/D2_DR_TestThick/GetBzPara",
-            "SECRET_KEY": "Xmdn1DfLpOP69qvmMWHNQ",
-            "localFaCheckDir": "\\\\172.29.19.200\\P2D_PCS_BD\\P2D_FDFirst",
-            "localGroupCheckDir": "\\\\172.29.19.200\\P2D_PCS_BD\\P2D_FDGroup"
+            "SECRET_KEY": "API Secret key",
+            "localFaCheckDir": "\\\\172.21.244.15\\p2dpcs\\SM_First",
+            "localGroupCheckDir": "\\\\172.21.244.15\\p2dpcs\\SM_Group"
         }
         config_file = 'config.json'
         self.config = load_config(config_file, default_config)
@@ -93,8 +94,13 @@ class MainWindow(QMainWindow):
         self.ui.btnLogout.clicked.connect(self.login)
         self.ui.btnPrint.clicked.connect(self.print)
 
-        self.ui.editPdctno.setInputMask(">A99999999A9")
         self.ui.editBatchno.setInputMask("999999999999")
+        self.pdctno_pattern = r"^[A-Z]\d{8}[A-Z]\d(\-\d\-\d{4})?$"
+        pattern = QRegularExpression(self.pdctno_pattern)
+        validator = QRegularExpressionValidator(pattern)
+        self.ui.editPdctno.setValidator(validator)
+
+
         self.ui.editPdctno.editingFinished.connect(self.edit_pdctno)
         self.ui.editBatchno.editingFinished.connect(self.edit_batchno)
 
@@ -107,8 +113,8 @@ class MainWindow(QMainWindow):
     def edit_pdctno(self):
         self.ui.boxProcess.clear()
         self.ui.boxType.clear()
-        if not re.fullmatch(r"[A-Z]\d{8}[A-Z]\d",self.ui.editPdctno.text()):
-            QMessageBox.critical(self, "错误", "请输入正确的11位型号名！")
+        if not re.fullmatch(self.pdctno_pattern,self.ui.editPdctno.text()):
+            QMessageBox.critical(self, "错误", "请输入正确的型号名！")
             self.ui.editPdctno.clear()
             self.ui.editPdctno.setFocus()
             return  
@@ -146,8 +152,8 @@ class MainWindow(QMainWindow):
         self.close()
 
     def check_input(self):
-        if not re.fullmatch(r"[A-Z]\d{8}[A-Z]\d",self.ui.editPdctno.text()):
-            QMessageBox.critical(self, "错误", "请输入正确的11位型号名！")
+        if not re.fullmatch(self.pdctno_pattern,self.ui.editPdctno.text()):
+            QMessageBox.critical(self, "错误", "请输入正确的型号名！")
             self.ui.editPdctno.clear()
             self.ui.editPdctno.setFocus()
             return False
@@ -195,8 +201,9 @@ class MainWindow(QMainWindow):
 
     def get_meas_pn(self,pdctno:str,batchno:str,process:str):
         # 获取量测板厚时的PN型号
-        regPN=re.compile(r"^([A-Z]\d{8}[A-Z]\d)_(\d{12})$")
+        regPN=re.compile(r"^([A-Z]\d{8}[A-Z]\d)(\-\d\-\d{4})?_(\d{12})$")
         cs_program,ss_program=self.get_bz_prg(pdctno,batchno,process)
+        
         pn=pdctno[:9]
         with os.scandir(self.config['localFaCheckDir']) as entries:
             for entry in entries:
@@ -204,7 +211,10 @@ class MainWindow(QMainWindow):
                 if name.startswith(pn) and name.endswith(batchno) and entry.is_dir():
                     m=regPN.match(name)
                     if m:
-                        meas_pdctno,meas_batchno=m.groups()
+                        meas_pdctno,layer,meas_batchno=m.groups()
+                        layer = layer or ""
+                        # 需要同时识别子板和母板型号，子板需要拼接层别
+                        meas_pdctno = meas_pdctno + layer
                         meas_cs_program,meas_ss_program=self.get_bz_prg(meas_pdctno,meas_batchno,process)
                         if meas_cs_program==cs_program and meas_ss_program==ss_program and batchno==meas_batchno:
                             # 当背钻程序名相同时，才返回量测板厚时的型号
@@ -216,7 +226,9 @@ class MainWindow(QMainWindow):
                 if name.startswith(pn) and name.endswith(batchno) and entry.is_dir():
                     m=regPN.match(name)
                     if m:
-                        meas_pdctno,meas_batchno=m.groups()
+                        meas_pdctno,layer,meas_batchno=m.groups()
+                        layer = layer or ""
+                        meas_pdctno = meas_pdctno + layer
                         meas_cs_program,meas_ss_program=self.get_bz_prg(meas_pdctno,meas_batchno,process)
                         if meas_cs_program==cs_program and meas_ss_program==ss_program and batchno==meas_batchno:
                             # 当背钻程序名相同时，才返回量测板厚时的型号
