@@ -1,7 +1,7 @@
 #!/usr/local/bin/python3
 # -*- coding: utf-8 -*-
 
-from PySide6.QtCore import Signal,Qt, QRegularExpression
+from PySide6.QtCore import Signal,Qt, QRegularExpression, QEvent
 from PySide6.QtGui import QRegularExpressionValidator
 from PySide6.QtWidgets import QApplication, QMainWindow, QDialog, QMessageBox
 
@@ -205,8 +205,24 @@ class MainWindow(QMainWindow):
         cs_program,ss_program=self.get_bz_prg(pdctno,batchno,process)
         
         pn=pdctno[:9]
+        with os.scandir(self.config['localGroupCheckDir']) as entries:
+            sorted_entries = sorted(entries, key=lambda e: e.name, reverse=True)
+            for entry in sorted_entries:
+                name = entry.name.upper()
+                if name.startswith(pn) and name.endswith(batchno) and entry.is_dir():
+                    m=regPN.match(name)
+                    if m:
+                        meas_pdctno,layer,meas_batchno=m.groups()
+                        layer = layer or ""
+                        meas_pdctno = meas_pdctno + layer
+                        meas_cs_program,meas_ss_program=self.get_bz_prg(meas_pdctno,meas_batchno,process)
+                        if meas_cs_program==cs_program and meas_ss_program==ss_program and batchno==meas_batchno:
+                            # 当背钻程序名相同时，才返回量测板厚时的型号
+                            return meas_pdctno
+
         with os.scandir(self.config['localFaCheckDir']) as entries:
-            for entry in entries:
+            sorted_entries = sorted(entries, key=lambda e: e.name, reverse=True)
+            for entry in sorted_entries:
                 name = entry.name.upper()
                 if name.startswith(pn) and name.endswith(batchno) and entry.is_dir():
                     m=regPN.match(name)
@@ -220,19 +236,6 @@ class MainWindow(QMainWindow):
                             # 当背钻程序名相同时，才返回量测板厚时的型号
                             return meas_pdctno
 
-        with os.scandir(self.config['localGroupCheckDir']) as entries:
-            for entry in entries:
-                name = entry.name.upper()
-                if name.startswith(pn) and name.endswith(batchno) and entry.is_dir():
-                    m=regPN.match(name)
-                    if m:
-                        meas_pdctno,layer,meas_batchno=m.groups()
-                        layer = layer or ""
-                        meas_pdctno = meas_pdctno + layer
-                        meas_cs_program,meas_ss_program=self.get_bz_prg(meas_pdctno,meas_batchno,process)
-                        if meas_cs_program==cs_program and meas_ss_program==ss_program and batchno==meas_batchno:
-                            # 当背钻程序名相同时，才返回量测板厚时的型号
-                            return meas_pdctno
         return ''
                         
     @lru_cache(maxsize=256)
@@ -319,7 +322,7 @@ class MainWindow(QMainWindow):
                 if self.ui.boxType.count()>0:
                     self.ui.boxType.setCurrentIndex(self.ui.boxType.count()-1)
         except Exception as e:
-            QMessageBox.critical(self, "错误", str(e))
+            QMessageBox.critical(self, "错误", str(e.args))
 
     def select_machine(self):
         self.select_process()
